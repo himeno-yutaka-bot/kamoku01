@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>全商簿記 T字型仕分けマスター</title>
+    <!-- 外部CSSフレームワークの読み込み（デザイン用） -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+        
+        :root {
+            --bs-blue: #2563eb;
+            --bs-orange: #ea580c;
+            --pl-rose: #f43f5e;
+            --pl-emerald: #10b981;
+        }
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        /* T字型勘定のレイアウト設定 */
+        .t-account {
+            position: relative;
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 4px 10px -2px rgb(0 0 0 / 0.05);
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            height: 450px;
+        }
+
+        @media (min-width: 1024px) {
+            .t-account { height: 600px; }
+        }
+
+        /* T字の中央線 */
+        .t-account::after {
+            content: '';
+            position: absolute;
+            top: 4.5rem;
+            bottom: 1.5rem;
+            left: 50%;
+            width: 2px;
+            background-color: #f1f5f9;
+            transform: translateX(-50%);
+        }
+
+        .t-header {
+            border-bottom: 3px solid #334155;
+            margin-bottom: 0.75rem;
+            padding-bottom: 0.75rem;
+            font-weight: 900;
+            text-align: center;
+            z-index: 10;
+        }
+
+        /* 問題カードのアニメーション */
+        .card-active {
+            animation: float-anim 3s ease-in-out infinite;
+        }
+        @keyframes float-anim {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* リスト追加時のアニメーション */
+        .item-entry {
+            animation: pop-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+        @keyframes pop-in {
+            from { opacity: 0; transform: translateY(10px) scale(0.9); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* 正誤フィードバックのオーバーレイ */
+        .feedback-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(6rem, 25vw, 12rem);
+            font-weight: 900;
+            z-index: 50;
+            pointer-events: none;
+            opacity: 0;
+        }
+        .animate-feedback {
+            animation: feedback-pop 0.7s ease-out forwards;
+        }
+        @keyframes feedback-pop {
+            0% { opacity: 0; transform: scale(0.3); }
+            40% { opacity: 0.9; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1); }
+        }
+
+        .btn-touch {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-touch:active {
+            transform: scale(0.96);
+            filter: brightness(0.9);
+        }
+
+        .item-error {
+            border-style: dashed !important;
+            opacity: 0.6;
+            background-color: #fff1f2 !important;
+            color: #e11d48 !important;
+            text-decoration: line-through;
+        }
+
+        .list-container::-webkit-scrollbar {
+            width: 4px;
+        }
+        .list-container::-webkit-scrollbar-thumb {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6 lg:p-8 selection:bg-indigo-100">
+    <div class="max-w-[1400px] mx-auto">
+        <!-- ヘッダーエリア：スコアと進捗 -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-white p-5 md:p-6 rounded-[2rem] shadow-sm border border-slate-100">
+            <div class="flex items-center gap-4 w-full md:w-auto">
+                <div class="bg-indigo-600 p-3 rounded-2xl shadow-indigo-200 shadow-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-black text-slate-800 tracking-tight">全商簿記T字仕分</h1>
+                    <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest">2級・3級 英和併記版 v5.0</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center justify-between w-full md:w-auto gap-4">
+                <div class="flex gap-3">
+                    <div class="text-center bg-indigo-50 px-4 py-2 rounded-2xl border border-indigo-100 min-w-[70px]">
+                        <span class="text-[10px] text-indigo-400 block font-black uppercase">Score</span>
+                        <span id="score" class="text-xl font-black text-indigo-700">0</span>
+                    </div>
+                    <div class="text-center bg-slate-50 px-4 py-2 rounded-2xl border border-slate-100 min-w-[70px]">
+                        <span class="text-[10px] text-slate-400 block font-black uppercase">Left</span>
+                        <span id="remaining" class="text-xl font-black text-slate-700">0</span>
+                    </div>
+                </div>
+                <button onclick="resetGame()" class="bg-white hover:bg-slate-50 text-slate-600 p-3.5 rounded-2xl transition-all border border-slate-200 shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6 items-start">
+            <!-- 貸借対照表 (B/S) セクション -->
+            <section class="lg:col-span-4 order-2 lg:order-1 t-account">
+                <div class="t-header text-blue-900 text-lg tracking-tighter">貸借対照表 (B/S)</div>
+                <div class="grid grid-cols-2 gap-4 flex-grow overflow-hidden">
+                    <div class="flex flex-col">
+                        <div class="text-[10px] font-black text-blue-600 bg-blue-50 text-center py-1.5 mb-3 rounded-lg border border-blue-100 uppercase">資産 (Dr)</div>
+                        <div id="list-ASSET" class="list-container space-y-2 overflow-y-auto flex-grow pr-1"></div>
+                    </div>
+                    <div class="flex flex-col">
+                        <div class="text-[10px] font-black text-orange-600 bg-orange-50 text-center py-1.5 mb-3 rounded-lg border border-orange-100 uppercase">負債・純資産 (Cr)</div>
+                        <div class="list-container overflow-y-auto flex-grow">
+                            <div id="list-LIABILITY" class="space-y-2 mb-4"></div>
+                            <div id="list-EQUITY" class="space-y-2 border-t-2 border-slate-50 pt-3"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- メイン問題カード・操作パネル -->
+            <section class="lg:col-span-4 order-1 lg:order-2 flex flex-col gap-6">
+                <div id="current-card" class="relative bg-white p-6 md:p-10 rounded-[2.5rem] shadow-xl border-b-[10px] border-indigo-600 text-center card-active overflow-hidden">
+                    <div id="feedback-display" class="feedback-overlay"></div>
+                    <div class="bg-indigo-50 inline-block px-4 py-1.5 rounded-full mb-4">
+                        <span id="level-badge" class="text-xs text-indigo-600 font-black uppercase tracking-widest">Lv</span>
+                    </div>
+                    
+                    <div class="flex flex-col items-center mb-6">
+                        <span id="subject-en" class="text-xs md:text-sm font-bold text-indigo-400 uppercase tracking-widest mb-1">...</span>
+                        <h2 id="subject-name" class="text-3xl md:text-5xl font-black text-slate-800 leading-tight break-keep">...</h2>
+                    </div>
+
+                    <div class="bg-slate-50 rounded-2xl p-5 text-left border border-slate-100 min-h-[100px] flex items-center">
+                        <p id="hint-text" class="text-sm md:text-base text-slate-500 leading-relaxed italic"></p>
+                    </div>
+                </div>
+
+                <!-- 分類ボタン -->
+                <div class="grid grid-cols-1 gap-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="checkAnswer('ASSET')" class="btn-touch bg-blue-600 hover:bg-blue-700 text-white h-16 md:h-20 rounded-2xl font-black text-sm shadow-lg shadow-blue-100">資産 (Dr)</button>
+                        <button onclick="checkAnswer('LIABILITY')" class="btn-touch bg-orange-600 hover:bg-orange-700 text-white h-16 md:h-20 rounded-2xl font-black text-sm shadow-lg shadow-orange-100">負債 (Cr)</button>
+                    </div>
+                    <button onclick="checkAnswer('EQUITY')" class="btn-touch bg-slate-700 hover:bg-slate-800 text-white h-16 rounded-2xl font-black text-sm shadow-lg">純資産 (Cr)</button>
+                    
+                    <div class="relative py-2">
+                        <div class="absolute inset-0 flex items-center"><span class="w-full border-t-2 border-slate-100"></span></div>
+                        <div class="relative flex justify-center"><span class="bg-[#f8fafc] px-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">損益計算書</span></div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="checkAnswer('EXPENSE')" class="btn-touch bg-rose-500 hover:bg-rose-600 text-white h-16 md:h-20 rounded-2xl font-black text-sm shadow-lg shadow-rose-100">費用 (Dr)</button>
+                        <button onclick="checkAnswer('REVENUE')" class="btn-touch bg-emerald-500 hover:bg-emerald-600 text-white h-16 md:h-20 rounded-2xl font-black text-sm shadow-lg shadow-emerald-100">収益 (Cr)</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 損益計算書 (P/L) セクション -->
+            <section class="lg:col-span-4 order-3 lg:order-3 t-account">
+                <div class="t-header text-emerald-900 text-lg tracking-tighter">損益計算書 (P/L)</div>
+                <div class="grid grid-cols-2 gap-4 flex-grow overflow-hidden">
+                    <div class="flex flex-col">
+                        <div class="text-[10px] font-black text-rose-600 bg-rose-50 text-center py-1.5 mb-3 rounded-lg border border-rose-100 uppercase">費用 (Dr)</div>
+                        <div id="list-EXPENSE" class="list-container space-y-2 overflow-y-auto flex-grow pr-1"></div>
+                    </div>
+                    <div class="flex flex-col">
+                        <div class="text-[10px] font-black text-emerald-600 bg-emerald-50 text-center py-1.5 mb-3 rounded-lg border border-emerald-100 uppercase">収益 (Cr)</div>
+                        <div id="list-REVENUE" class="list-container space-y-2 overflow-y-auto flex-grow"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="mt-12 mb-16">
+            <div class="bg-white p-1.5 rounded-full shadow-inner border border-slate-200 overflow-hidden">
+                <div id="progress-bar" class="bg-indigo-600 h-3 rounded-full transition-all duration-700 ease-out" style="width: 0%"></div>
+            </div>
+            <p class="text-center text-[10px] font-black text-slate-400 mt-4 uppercase tracking-[0.3em]">Accounting Mastery Program</p>
+        </footer>
+
+        <!-- 結果表示モーダル -->
+        <div id="result-modal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-xl hidden flex items-center justify-center p-6 z-[100]">
+            <div class="bg-white rounded-[3rem] p-10 md:p-14 max-w-md w-full text-center shadow-2xl">
+                <div class="text-7xl mb-6">🏆</div>
+                <h2 class="text-3xl font-black text-slate-800 mb-2 tracking-tight">Challenge Complete!</h2>
+                <div id="final-stats" class="mb-10"></div>
+                <button onclick="resetGame()" class="w-full bg-indigo-600 text-white font-black py-5 rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 active:scale-95">
+                    もう一度挑戦する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 勘定科目データ（2級・3級 網羅版）
+        const subjects = [
+            // --- 3級 資産 ---
+            { name: "現金", en: "Cash", type: "ASSET", lv: "3級", hint: "紙幣・硬貨・他人振出小切手など。" },
+            { name: "当座預金", en: "Checking Account", type: "ASSET", lv: "3級", hint: "小切手支払のための預金。" },
+            { name: "普通預金", en: "Savings Account", type: "ASSET", lv: "3級", hint: "出し入れ自由な預金。" },
+            { name: "定期預金", en: "Time Deposit", type: "ASSET", lv: "3級", hint: "一定期間引き出し不可の預金。" },
+            { name: "売掛金", en: "Accounts Receivable", type: "ASSET", lv: "3級", hint: "商品を販売し、代金を後日回収する権利。" },
+            { name: "受取手形", en: "Notes Receivable", type: "ASSET", lv: "3級", hint: "代金として受け取った約束手形。" },
+            { name: "商品", en: "Merchandise", type: "ASSET", lv: "3級", hint: "販売目的で所有する物品。" },
+            { name: "備品", en: "Equipment", type: "ASSET", lv: "3級", hint: "PC、事務机、什器など。" },
+            { name: "車両運搬具", en: "Vehicles", type: "ASSET", lv: "3級", hint: "営業用の車、トラック。" },
+            { name: "土地", en: "Land", type: "ASSET", lv: "3級", hint: "店舗・社屋の敷地。非償却。" },
+            { name: "建物", en: "Buildings", type: "ASSET", lv: "3級", hint: "店舗、事務所、倉庫。" },
+            { name: "貸付金", en: "Loans Receivable", type: "ASSET", lv: "3級", hint: "金銭を貸し、後で返してもらう権利。" },
+            { name: "未収入金", en: "Other Receivables", type: "ASSET", lv: "3級", hint: "商品以外を売却した未回収代金。" },
+            { name: "立替金", en: "Advances Paid", type: "ASSET", lv: "3級", hint: "他者の負担額を一時的に支払ったもの。" },
+            { name: "前払金", en: "Advances to Suppliers", type: "ASSET", lv: "3級", hint: "注文時に支払った内金。" },
+            { name: "仮払金", en: "Suspense Payments", type: "ASSET", lv: "3級", hint: "金額や科目が未確定の概算払。" },
+
+            // --- 3級 負債 ---
+            { name: "買掛金", en: "Accounts Payable", type: "LIABILITY", lv: "3級", hint: "商品を仕入れ、代金を後で支払う義務。" },
+            { name: "支払手形", en: "Notes Payable", type: "LIABILITY", lv: "3級", hint: "代金として振り出した約束手形。" },
+            { name: "借入金", en: "Loans Payable", type: "LIABILITY", lv: "3級", hint: "借りたお金を返す義務。" },
+            { name: "未払金", en: "Other Payables", type: "LIABILITY", lv: "3級", hint: "商品以外を購入した未払代金。" },
+            { name: "預り金", en: "Deposits Received", type: "LIABILITY", lv: "3級", hint: "所得税などを一時的に預かっているもの。" },
+            { name: "前受金", en: "Advances from Customers", type: "LIABILITY", lv: "3級", hint: "受注時に受け取った内金。" },
+            { name: "仮受金", en: "Suspense Receipts", type: "LIABILITY", lv: "3級", hint: "内容不明の入金時の一時的勘定。" },
+
+            // --- 3級 純資産 ---
+            { name: "資本金", en: "Capital Stock", type: "EQUITY", lv: "3級", hint: "ビジネスの元手。" },
+
+            // --- 3級 費用 ---
+            { name: "仕入", en: "Purchases", type: "EXPENSE", lv: "3級", hint: "商品の購入原価。" },
+            { name: "給料", en: "Salaries", type: "EXPENSE", lv: "3級", hint: "従業員への報酬。" },
+            { name: "支払利息", en: "Interest Expense", type: "EXPENSE", lv: "3級", hint: "借入金に対して支払う利息。" },
+            { name: "旅費交通費", en: "Travel Expenses", type: "EXPENSE", lv: "3級", hint: "電車・宿泊費などの移動コスト。" },
+            { name: "通信費", en: "Communication Expenses", type: "EXPENSE", lv: "3級", hint: "電話、ネット、郵便代。" },
+            { name: "水道光熱費", en: "Utilities", type: "EXPENSE", lv: "3級", hint: "電気、ガス、水道料金。" },
+            { name: "支払家賃", en: "Rent Expense", type: "EXPENSE", lv: "3級", hint: "店舗・事務所の賃料。" },
+            { name: "消耗品費", en: "Supplies Expense", type: "EXPENSE", lv: "3級", hint: "事務用品などの少額物品代。" },
+            { name: "租税公課", en: "Taxes and Dues", type: "EXPENSE", lv: "3級", hint: "印紙代や固定資産税。" },
+            { name: "広告宣伝費", en: "Advertising Expenses", type: "EXPENSE", lv: "3級", hint: "宣伝・広告のための費用。" },
+            { name: "雑費", en: "Miscellaneous Expenses", type: "EXPENSE", lv: "3級", hint: "少額で頻度の低い諸費用。" },
+
+            // --- 3級 収益 ---
+            { name: "売上", en: "Sales", type: "REVENUE", lv: "3級", hint: "商品を販売して得た収益。" },
+            { name: "受取利息", en: "Interest Income", type: "REVENUE", lv: "3級", hint: "預金などから受け取った利息。" },
+            { name: "受取手数料", en: "Commission Earned", type: "REVENUE", lv: "3級", hint: "サービスの仲介等で得た収益。" },
+            { name: "受取家賃", en: "Rent Income", type: "REVENUE", lv: "3級", hint: "建物を貸して得た賃貸料。" },
+
+            // --- 2級 資産 ---
+            { name: "売買目的有価証券", en: "Trading Securities", type: "ASSET", lv: "2級", hint: "短期売買目的の株式等。" },
+            { name: "電子記録債権", en: "Electronically Recorded Receivables", type: "ASSET", lv: "2級", hint: "電子記録された金銭債権。" },
+            { name: "不渡手形", en: "Dishonored Notes", type: "ASSET", lv: "2級", hint: "決済されなかった手形。" },
+            { name: "クレジット売掛金", en: "Credit Accounts Receivable", type: "ASSET", lv: "2級", hint: "信販会社への請求権。" },
+            { name: "役員貸付金", en: "Loans to Officers", type: "ASSET", lv: "2級", hint: "役員への貸付金。" },
+            { name: "貯蔵品", en: "Supplies in Stock", type: "ASSET", lv: "2級", hint: "未使用の印紙や切手。" },
+            { name: "ソフトウェア", en: "Software", type: "ASSET", lv: "2級", hint: "無形固定資産。プログラム等。" },
+            { name: "リース資産", en: "Leased Assets", type: "ASSET", lv: "2級", hint: "リース契約による資産。" },
+            { name: "火災未決算", en: "Fire Loss Suspense", type: "ASSET", lv: "2級", hint: "火災損害の未確定勘定。" },
+            { name: "製品", en: "Finished Goods", type: "ASSET", lv: "2級", hint: "完成した自社製品。" },
+            { name: "前払費用", en: "Prepaid Expenses", type: "ASSET", lv: "2級", hint: "次期分を先払いした費用。" },
+            { name: "未収収益", en: "Accrued Income", type: "ASSET", lv: "2級", hint: "当期分で未入金の収益。" },
+
+            // --- 2級 負債 ---
+            { name: "電子記録債務", en: "Electronically Recorded Obligations", type: "LIABILITY", lv: "2級", hint: "電子記録された金銭債務。" },
+            { name: "修繕引当金", en: "Provision for Repairs", type: "LIABILITY", lv: "2級", hint: "将来の修繕に備えた引当。" },
+            { name: "退職給付引当金", en: "Provision for Retirement Benefits", type: "LIABILITY", lv: "2級", hint: "従業員の退職金への備え。" },
+            { name: "未払法人税等", en: "Income Taxes Payable", type: "LIABILITY", lv: "2級", hint: "確定した未払いの法人税。" },
+            { name: "リース債務", en: "Lease Obligations", type: "LIABILITY", lv: "2級", hint: "将来のリース料支払義務。" },
+            { name: "資産除去債務", en: "Asset Retirement Obligations", type: "LIABILITY", lv: "2級", hint: "解体・撤去費用の現在債務。" },
+            { name: "前受収益", en: "Deferred Income", type: "LIABILITY", lv: "2級", hint: "次期分を先受けした収益。" },
+            { name: "未払費用", en: "Accrued Expenses", type: "LIABILITY", lv: "2級", hint: "当期分で未払いの費用。" },
+
+            // --- 2級 純資産 ---
+            { name: "資本準備金", en: "Capital Reserve", type: "EQUITY", lv: "2級", hint: "資本剰余金のうち法で積立。" },
+            { name: "利益準備金", en: "Legal Reserve", type: "EQUITY", lv: "2級", hint: "利益剰余金のうち法で積立。" },
+            { name: "別途積立金", en: "Voluntary Reserve", type: "EQUITY", lv: "2級", hint: "特定の目的で積み立てた利益。" },
+            { name: "繰越利益剰余金", en: "Retained Earnings Brought Forward", type: "EQUITY", lv: "2級", hint: "次期へ繰り越す利益累積。" },
+
+            // --- 2級 費用 ---
+            { name: "減価償却費", en: "Depreciation Expense", type: "EXPENSE", lv: "2級", hint: "資産の価値減少分。" },
+            { name: "貸倒引当金繰入", en: "Provision for Doubtful Accounts", type: "EXPENSE", lv: "2級", hint: "見積貸倒額の費用化。" },
+            { name: "有価証券評価損", en: "Loss on Valuation of Securities", type: "EXPENSE", lv: "2級", hint: "時価下落による損失。" },
+            { name: "福利厚生費", en: "Welfare Expenses", type: "EXPENSE", lv: "2級", hint: "従業員の福利向上費用。" },
+            { name: "火災損失", en: "Fire Loss", type: "EXPENSE", lv: "2級", hint: "火災で生じた実質損害。" },
+            { name: "創立費", en: "Organization Expenses", type: "EXPENSE", lv: "2級", hint: "設立にかかった費用。" },
+            { name: "法人税、住民税等", en: "Income Taxes", type: "EXPENSE", lv: "2級", hint: "利益への税金。" },
+
+            // --- 2級 収益 ---
+            { name: "受取配当金", en: "Dividends Income", type: "REVENUE", lv: "2級", hint: "株式の配当金。" },
+            { name: "有価証券売却益", en: "Gain on Sales of Securities", type: "REVENUE", lv: "2級", hint: "売却で得た利益。" },
+            { name: "償却債権取立益", en: "Gain on Recovery of Receivables", type: "REVENUE", lv: "2級", hint: "償却済み債権の回収。" },
+            { name: "受取保険金", en: "Insurance Claim Income", type: "REVENUE", lv: "2級", hint: "確定した保険金。" }
+        ];
+
+        let gameQueue = [];
+        let currentIdx = 0;
+        let score = 0;
+        let isProcessing = false;
+        const TOTAL_QUESTIONS = 20;
+
+        // ゲーム初期化
+        function initGame() {
+            gameQueue = [...subjects].sort(() => Math.random() - 0.5).slice(0, TOTAL_QUESTIONS);
+            currentIdx = 0;
+            score = 0;
+            isProcessing = false;
+            
+            ['ASSET', 'LIABILITY', 'EQUITY', 'EXPENSE', 'REVENUE'].forEach(type => {
+                document.getElementById(`list-${type}`).innerHTML = '';
+            });
+            document.getElementById('result-modal').classList.add('hidden');
+            updateUI();
+        }
+
+        // 表示の更新
+        function updateUI() {
+            const card = document.getElementById('current-card');
+            const nameEl = document.getElementById('subject-name');
+            const enEl = document.getElementById('subject-en');
+            const hintEl = document.getElementById('hint-text');
+            const badgeEl = document.getElementById('level-badge');
+            const progress = document.getElementById('progress-bar');
+            
+            document.getElementById('score').innerText = score;
+            document.getElementById('remaining').innerText = gameQueue.length - currentIdx;
+            progress.style.width = `${(currentIdx / gameQueue.length) * 100}%`;
+
+            if (currentIdx < gameQueue.length) {
+                const current = gameQueue[currentIdx];
+                nameEl.innerText = current.name;
+                enEl.innerText = current.en;
+                hintEl.innerText = current.hint;
+                badgeEl.innerText = current.lv;
+                card.style.display = 'block';
+            } else {
+                card.style.display = 'none';
+                showResult();
+            }
+        }
+
+        // 回収回答チェック
+        function checkAnswer(chosen) {
+            if (currentIdx >= gameQueue.length || isProcessing) return;
+
+            isProcessing = true;
+            const current = gameQueue[currentIdx];
+            const isCorrect = current.type === chosen;
+            const feedbackEl = document.getElementById('feedback-display');
+            
+            feedbackEl.innerText = isCorrect ? '〇' : '×';
+            feedbackEl.style.color = isCorrect ? '#10b981' : '#f43f5e';
+            
+            if (isCorrect) score++;
+            
+            feedbackEl.classList.remove('animate-feedback');
+            void feedbackEl.offsetWidth; 
+            feedbackEl.classList.add('animate-feedback');
+
+            addToList(current, isCorrect);
+
+            setTimeout(() => {
+                currentIdx++;
+                isProcessing = false;
+                updateUI();
+            }, 700);
+        }
+
+        // T字勘定リストへの追加
+        function addToList(subject, isCorrect) {
+            const list = document.getElementById(`list-${subject.type}`);
+            const entry = document.createElement('div');
+            
+            const colorMap = {
+                ASSET: 'text-blue-700 bg-blue-50 border-blue-100',
+                LIABILITY: 'text-orange-700 bg-orange-50 border-orange-100',
+                EQUITY: 'text-slate-700 bg-slate-50 border-slate-100',
+                EXPENSE: 'text-rose-700 bg-rose-50 border-rose-100',
+                REVENUE: 'text-emerald-700 bg-emerald-50 border-emerald-100'
+            };
+
+            entry.className = `item-entry text-[10px] md:text-xs px-2 py-2 border-2 rounded-xl font-black text-center shadow-sm ${colorMap[subject.type]}`;
+            if (!isCorrect) entry.classList.add('item-error');
+            
+            entry.innerHTML = `
+                <span class="text-[8px] opacity-60 uppercase">${subject.en}</span>
+                <span>${subject.name}</span>
+            `;
+
+            if (isCorrect) {
+                list.prepend(entry);
+            } else {
+                list.appendChild(entry);
+            }
+        }
+
+        // 結果発表
+        function showResult() {
+            const modal = document.getElementById('result-modal');
+            const stats = document.getElementById('final-stats');
+            const percent = Math.round((score / TOTAL_QUESTIONS) * 100);
+            
+            stats.innerHTML = `
+                <div class="text-6xl font-black text-indigo-600 mb-2">${percent}%</div>
+                <div class="text-slate-400 font-bold uppercase tracking-widest text-[10px] mb-6">Correct Rate</div>
+                <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                    <p class="text-slate-600 font-bold">正解: ${score} / 出題: ${TOTAL_QUESTIONS}</p>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        // ページ読み込み完了時に実行
+        window.addEventListener('DOMContentLoaded', initGame);
+    </script>
+</body>
+</html>
